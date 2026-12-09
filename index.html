@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VALO Clipper</title>
+<style>
+:root{--bg:#0f1115;--card:#181b22;--fg:#e8eaed;--mut:#9aa0a6;--ac:#ff4655;--ok:#3ddc97;--bd:#2a2f3a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,'Malgun Gothic','Apple SD Gothic Neo',sans-serif}
+main{max-width:900px;margin:0 auto;padding:24px 16px 60px}
+h1{margin:0;font-size:26px}h2{margin:0 0 10px;font-size:18px}
+.sub{color:var(--mut);margin:2px 0 18px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;margin:14px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+button{background:#2a2f3a;color:var(--fg);border:0;border-radius:8px;padding:9px 14px;font-size:14px;cursor:pointer}
+button.p{background:var(--ac);color:#fff;font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+select,input[type=number]{background:#10131a;color:var(--fg);border:1px solid var(--bd);border-radius:6px;padding:6px}
+input[type=number]{width:64px}
+video{width:100%;max-height:420px;background:#000;border-radius:8px}
+canvas#cal{width:100%;cursor:crosshair;border-radius:8px;border:1px solid var(--bd)}
+.hint{color:var(--mut);font-size:13px;margin:6px 0}
+.warn{color:#ffb454;font-size:13px}
+#st,#cst,#sst,#xst{color:var(--mut);font-size:13px}
+.bar{height:6px;background:#10131a;border-radius:3px;overflow:hidden;flex:1;min-width:120px}
+.bar i{display:block;height:100%;width:0;background:var(--ac)}
+.sw{display:inline-block;width:22px;height:22px;border-radius:4px;border:1px solid #888;vertical-align:middle}
+#list .it{display:flex;gap:8px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--bd)}
+#list .it .t{width:60px;font-variant-numeric:tabular-nums}
+#list .tag{font-size:12px;padding:2px 8px;border-radius:10px;background:#2a2f3a}
+#list .tag.kill{background:#5a1d24}#list .tag.death{background:#2b3550}
+#list .sp{flex:1}
+hr{border:0;border-top:1px solid var(--bd);margin:12px 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>VALO Clipper</h1>
+<p class="sub">설치 없음 · Chrome 또는 Edge에서 이 파일을 열기만 하면 됩니다 · 모든 처리는 내 PC 안에서만 이루어집니다</p>
+
+<section class="card">
+<h2>1. 녹화</h2>
+<div class="row">
+ <select id="q"><option value="40000000">최고 화질 (원본 해상도 · 60fps · 40Mbps)</option><option value="20000000" selected>높음 (20Mbps)</option><option value="10000000">보통 (10Mbps)</option><option value="5000000">가볍게 (5Mbps)</option></select>
+ <button class="p" id="bRec">● 녹화 시작</button>
+ <button id="bStop" disabled>■ 녹화 종료</button>
+ <span id="st"></span>
+</div>
+<div id="err" class="warn" style="white-space:pre-line"></div>
+<video id="pv" muted autoplay playsinline hidden style="width:260px;border-radius:6px;border:1px solid var(--bd)"></video>
+<p class="hint">누르면 공유할 화면을 고르는 창이 뜹니다. <b>전체 화면</b>을 고르고 <b>시스템 오디오 공유</b>를 체크하세요. 발로란트는 <b>전체 창 모드(테두리 없음)</b>로 실행. 경기가 끝나면 이 탭으로 돌아와 종료를 누르세요(Chrome 하단의 &quot;공유 중지&quot;도 됩니다).</p>
+<div class="row"><label>이미 녹화한 영상으로 시작: <input type="file" id="f" accept="video/*"></label></div>
+</section>
+
+<section class="card" id="c2" hidden>
+<h2>2. 내 킬 장면 찾기</h2>
+<video id="v" controls></video>
+<div class="row"><button id="bSave">원본 영상 저장</button><span class="hint">원본은 이 파일 자체가 전체 인게임 플레이입니다.</span></div>
+<hr>
+<p class="hint"><b>최초 1회 설정(클릭 한 번):</b> 영상을 <b>내가 킬한 직후</b> 킬피드가 보이는 위치로 옮기고 아래 버튼을 누른 뒤, 나온 화면에서 <b>내 킬 줄(다른 사람 줄과 색이 다른 테두리/배경)</b>을 클릭하세요.</p>
+<div class="row"><button id="bCal">① 현재 화면에서 내 킬 줄 지정</button><span id="cst"></span></div>
+<div id="calbox" hidden>
+ <canvas id="cal"></canvas>
+ <p class="hint">점선 사각형 안에서만 클릭할 수 있습니다 (오른쪽 위 킬피드 영역).</p>
+</div>
+<div class="row">
+ <button class="p" id="bScan" disabled>② 전체 영상에서 킬 찾기</button>
+ <button id="bCancel" disabled>중지</button>
+ <label class="hint">민감도 <input type="range" id="sens" min="0.5" max="1.6" step="0.1" value="1"></label>
+ <div class="bar"><i id="pg"></i></div><span id="sst"></span>
+</div>
+<p class="hint">못 찾거나 잘못 찾은 건 아래 목록에서 직접 추가/삭제하면 됩니다.</p>
+</section>
+
+<section class="card" id="c3" hidden>
+<h2>3. 장면 목록 · 저장</h2>
+<div class="row">
+ <label>앞 <input type="number" id="pre" value="8" min="1" max="60">초</label>
+ <label>뒤 <input type="number" id="post" value="3" min="1" max="30">초</label>
+ <button id="aK">+ 현재 위치 킬</button><button id="aD">+ 현재 위치 데스</button><button id="aM">+ 현재 위치 기타</button>
+</div>
+<div id="list"></div>
+<div class="row">
+ <button class="p" id="bAll">체크한 장면 하나로 합쳐 저장</button>
+ <span id="xst"></span>
+</div>
+<p class="hint">클립 저장은 영상을 실제 속도로 재생하며 다시 녹화하는 방식이라 클립 길이만큼 시간이 걸리고, 그동안 소리가 재생됩니다. 저장 중에는 탭을 닫지 마세요.</p>
+</section>
+</main>
+
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id)};
+var v=$('v'),stream=null,rec=null,chunks=[],recMime='',t0=0,timer=null,srcBlob=null,srcExt='webm';
+var events=[],cal=null,cancel=false,busy=false;
+var ROI={x0:0.60,y0:0.04,x1:1.0,y1:0.46};
+var work=document.createElement('canvas'),wctx=work.getContext('2d',{willReadFrequently:true});
+
+function pickMime(){
+  var l=['video/mp4;codecs=avc1','video/webm;codecs=h264,opus','video/webm;codecs=vp8,opus','video/webm'];
+  for(var i=0;i<l.length;i++){ if(window.MediaRecorder&&MediaRecorder.isTypeSupported(l[i])) return l[i]; }
+  return '';
+}
+function fmt(t){t=Math.max(0,Math.floor(t));return ('0'+Math.floor(t/60)).slice(-2)+':'+('0'+(t%60)).slice(-2)}
+function dl(blob,name){var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},60000)}
+
+/* ---------- 녹화 ---------- */
+$('bRec').onclick=async function(){
+  $('err').textContent='';
+  if(window.self!==window.top){$('err').textContent='미리보기/내장 창 안에서 열린 상태입니다. 파일을 저장한 뒤 Chrome 또는 Edge에서 직접 열어주세요. (파일 우클릭 > 연결 프로그램 > Chrome)';return}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getDisplayMedia){$('err').textContent='이 브라우저는 화면 녹화를 지원하지 않습니다. 최신 Chrome 또는 Edge에서 여세요.';return}
+  var tries=[
+    {video:{width:{ideal:3840},height:{ideal:2160},frameRate:{ideal:60}},audio:true},
+    {video:{frameRate:{ideal:60}},audio:true},
+    {video:true,audio:false}
+  ];
+  stream=null;var lastErr=null;
+  for(var i=0;i<tries.length&&!stream;i++){
+    try{stream=await navigator.mediaDevices.getDisplayMedia(tries[i])}
+    catch(e){
+      lastErr=e;
+      /* 사용자가 직접 취소했거나 권한 거부면 재시도해도 같으므로 즉시 중단 */
+      if(e&&(e.name==='NotAllowedError'||e.name==='AbortError'||e.name==='NotFoundError'))break;
+    }
+  }
+  if(!stream){
+    var n=lastErr&&lastErr.name||'알 수 없음';
+    $('err').textContent='화면 공유를 시작하지 못했습니다. (오류: '+n+(lastErr&&lastErr.message?' / '+lastErr.message:'')+')\n'
+      +'확인: 1) 공유 창에서 화면을 선택하고 아래쪽 [공유] 버튼까지 눌렀는지  2) 주소창 왼쪽에서 이 파일의 화면 공유가 차단되어 있지 않은지  3) Windows 설정 > 개인정보 > 화면 캡처 허용  4) Chrome/Edge 에서 직접 열었는지 (미리보기 창 X)';
+    $('st').textContent='';return;
+  }
+  recMime=pickMime();
+  if(!recMime){$('err').textContent='녹화 형식을 지원하지 않습니다.';stream.getTracks().forEach(function(t){t.stop()});return}
+  chunks=[];var bytes=0;
+  var vt=stream.getVideoTracks()[0],st=vt.getSettings?vt.getSettings():{};
+  rec=new MediaRecorder(stream,{mimeType:recMime,videoBitsPerSecond:parseInt($('q').value,10)});
+  rec.ondataavailable=function(e){if(e.data&&e.data.size){chunks.push(e.data);bytes+=e.data.size}};
+  rec.onerror=function(e){$('err').textContent='녹화 오류: '+(e.error&&e.error.message||'알 수 없음')};
+  rec.onstop=onRecStop;
+  vt.onended=function(){stopRec()};
+  $('pv').srcObject=stream;$('pv').hidden=false;
+  rec.start(1000);
+  t0=Date.now();
+  var info=(st.width?st.width+'x'+st.height:'')+(st.frameRate?' @'+Math.round(st.frameRate)+'fps':'');
+  $('bRec').disabled=true;$('bStop').disabled=false;
+  timer=setInterval(function(){
+    $('st').textContent='● 녹화 중 '+fmt((Date.now()-t0)/1000)+' · '+(bytes/1048576).toFixed(1)+'MB · '+info+(stream.getAudioTracks().length?' · 소리 O':' · 소리 X');
+  },500);
+};
+function stopRec(){
+  if(rec&&rec.state!=='inactive'){rec.stop()}
+}
+$('bStop').onclick=stopRec;
+function onRecStop(){
+  clearInterval(timer);
+  $('pv').srcObject=null;$('pv').hidden=true;
+  if(stream){stream.getTracks().forEach(function(t){t.stop()})}
+  $('bRec').disabled=false;$('bStop').disabled=true;
+  var base=recMime.split(';')[0];
+  var blob=new Blob(chunks,{type:base});
+  chunks=[];
+  $('st').textContent='녹화 완료. 아래에서 장면 찾기를 진행하세요.';
+  loadBlob(blob,base.indexOf('mp4')>=0?'mp4':'webm');
+}
+$('f').onchange=function(){
+  var f=this.files[0];if(!f)return;
+  loadBlob(f,(f.name.split('.').pop()||'mp4').toLowerCase());
+};
+
+/* ---------- 영상 로드 ---------- */
+function fixDuration(){
+  return new Promise(function(res){
+    if(isFinite(v.duration)&&v.duration>0){res();return}
+    var done=false;
+    function fin(){if(done)return;done=true;v.removeEventListener('durationchange',chk);v.removeEventListener('timeupdate',chk);try{v.currentTime=0}catch(e){}res()}
+    function chk(){if(isFinite(v.duration)&&v.duration>0)fin()}
+    v.addEventListener('durationchange',chk);v.addEventListener('timeupdate',chk);
+    try{v.currentTime=1e7}catch(e){}
+    setTimeout(fin,10000);
+  });
+}
+async function loadBlob(blob,ext){
+  srcBlob=blob;srcExt=ext;events=[];cal=null;
+  $('cst').textContent='';$('bScan').disabled=true;$('calbox').hidden=true;
+  v.src=URL.createObjectURL(blob);
+  await new Promise(function(r){v.onloadedmetadata=r;v.onerror=r});
+  await fixDuration();
+  $('c2').hidden=false;$('c3').hidden=false;
+  render();
+  $('c2').scrollIntoView({behavior:'smooth'});
+}
+$('bSave').onclick=function(){if(srcBlob)dl(srcBlob,'VALO_match_'+Date.now()+'.'+srcExt)};
+
+/* ---------- 킬 줄 지정 (색 학습) ---------- */
+function roiPx(){
+  var W=v.videoWidth,H=v.videoHeight;
+  return {sx:Math.round(ROI.x0*W),sy:Math.round(ROI.y0*H),sw:Math.round((ROI.x1-ROI.x0)*W),sh:Math.round((ROI.y1-ROI.y0)*H),W:W,H:H};
+}
+function grabROI(){
+  var r=roiPx(),sc=Math.min(1,480/r.sw);
+  work.width=Math.max(1,Math.round(r.sw*sc));work.height=Math.max(1,Math.round(r.sh*sc));
+  wctx.drawImage(v,r.sx,r.sy,r.sw,r.sh,0,0,work.width,work.height);
+  return wctx.getImageData(0,0,work.width,work.height);
+}
+function countMatch(img,c,tol){
+  var d=img.data,n=0,t2=tol*tol;
+  for(var i=0;i<d.length;i+=4){
+    var dr=d[i]-c[0],dg=d[i+1]-c[1],db=d[i+2]-c[2];
+    if(dr*dr+dg*dg+db*db<t2)n++;
+  }
+  return n;
+}
+$('bCal').onclick=function(){
+  if(!v.videoWidth){return}
+  v.pause();
+  var c=$('cal'),W=v.videoWidth,H=v.videoHeight,s=Math.min(1,1100/W);
+  c.width=Math.round(W*s);c.height=Math.round(H*s);
+  var x=c.getContext('2d');x.drawImage(v,0,0,c.width,c.height);
+  var r=roiPx();
+  x.setLineDash([8,6]);x.lineWidth=2;x.strokeStyle='#ffd84a';
+  x.strokeRect(r.sx*s,r.sy*s,r.sw*s,r.sh*s);
+  $('calbox').hidden=false;
+  c.scrollIntoView({behavior:'smooth',block:'center'});
+};
+$('cal').onclick=function(e){
+  var c=this,b=c.getBoundingClientRect(),W=v.videoWidth,H=v.videoHeight;
+  var vx=Math.round((e.clientX-b.left)/b.width*W),vy=Math.round((e.clientY-b.top)/b.height*H);
+  var r=roiPx();
+  if(vx<r.sx||vx>r.sx+r.sw||vy<r.sy||vy>r.sy+r.sh){$('cst').innerHTML='<span class="warn">점선 사각형 안을 클릭하세요.</span>';return}
+  var tmp=document.createElement('canvas');tmp.width=W;tmp.height=H;
+  var tx=tmp.getContext('2d',{willReadFrequently:true});tx.drawImage(v,0,0);
+  var bx=Math.max(0,vx-14),by=Math.max(0,vy-5);
+  var img=tx.getImageData(bx,by,Math.min(29,W-bx),Math.min(11,H-by));
+  var col=learnColor(img);
+  var n0=countMatch(grabROI(),col,55);
+  cal={col:col,tol:55,min:Math.max(25,Math.round(n0*0.35))};
+  $('cst').innerHTML='<span class="sw" style="background:rgb('+col.join(',')+')"></span> 인식 색 저장됨 (현재 화면 매칭 '+n0+'px)'+(n0<20?' <span class="warn">매칭이 너무 적습니다. 줄의 다른 부분(테두리/배경)을 다시 클릭해 보세요.</span>':'');
+  $('bScan').disabled=n0<5;
+};
+function learnColor(img){
+  var d=img.data,pass=[
+    function(r,g,b){var mx=Math.max(r,g,b),mn=Math.min(r,g,b);return mx>=70&&mx-mn>=45},
+    function(r,g,b){return Math.max(r,g,b)>=200}
+  ];
+  for(var p=0;p<pass.length;p++){
+    var m={};
+    for(var i=0;i<d.length;i+=4){
+      var r=d[i],g=d[i+1],b=d[i+2];
+      if(!pass[p](r,g,b))continue;
+      var k=(r>>5)*64+(g>>5)*8+(b>>5);
+      var o=m[k]||(m[k]={n:0,r:0,g:0,b:0});o.n++;o.r+=r;o.g+=g;o.b+=b;
+    }
+    var best=null;
+    for(var k2 in m){if(!best||m[k2].n>best.n)best=m[k2]}
+    if(best)return [Math.round(best.r/best.n),Math.round(best.g/best.n),Math.round(best.b/best.n)];
+  }
+  var cc=Math.floor(d.length/8)*4;
+  return [d[cc],d[cc+1],d[cc+2]];
+}
+
+/* ---------- 스캔 ---------- */
+function seek(t){
+  return new Promise(function(res){
+    if(Math.abs(v.currentTime-t)<0.001&&!v.seeking){res();return}
+    var h=function(){v.removeEventListener('seeked',h);res()};
+    v.addEventListener('seeked',h);v.currentTime=t;
+  });
+}
+$('bCancel').onclick=function(){cancel=true};
+$('bScan').onclick=async function(){
+  if(!cal||busy)return;
+  busy=true;cancel=false;v.pause();
+  $('bScan').disabled=true;$('bCancel').disabled=false;
+  events=events.filter(function(e){return e.src!=='auto'});
+  var dur=v.duration,step=0.5,prev=false,last=-99,need=cal.min*parseFloat($('sens').value);
+  need=cal.min/parseFloat($('sens').value);
+  for(var t=0;t<dur&&!cancel;t+=step){
+    await seek(t);
+    var hit=countMatch(grabROI(),cal.col,cal.tol)>=need;
+    if(hit&&!prev&&t-last>2){events.push({t:t,type:'kill',src:'auto',on:true});last=t}
+    prev=hit;
+    $('pg').style.width=(t/dur*100)+'%';
+    $('sst').textContent=fmt(t)+' / '+fmt(dur)+' · '+events.filter(function(e){return e.src==='auto'}).length+'개';
+  }
+  $('pg').style.width=cancel?$('pg').style.width:'100%';
+  $('sst').textContent=(cancel?'중지됨 · ':'완료 · ')+events.filter(function(e){return e.src==='auto'}).length+'개 찾음';
+  $('bScan').disabled=false;$('bCancel').disabled=true;busy=false;
+  v.currentTime=0;
+  render();
+};
+
+/* ---------- 목록 ---------- */
+function add(type){events.push({t:v.currentTime,type:type,src:'manual',on:true});render()}
+$('aK').onclick=function(){add('kill')};
+$('aD').onclick=function(){add('death')};
+$('aM').onclick=function(){add('mark')};
+function render(){
+  events.sort(function(a,b){return a.t-b.t});
+  var L=$('list');L.textContent='';
+  if(!events.length){L.innerHTML='<p class="hint">아직 장면이 없습니다. 위에서 킬 찾기를 하거나 영상을 재생하며 직접 추가하세요.</p>';return}
+  events.forEach(function(e,i){
+    var d=document.createElement('div');d.className='it';
+    var cb=document.createElement('input');cb.type='checkbox';cb.checked=e.on;cb.onchange=function(){e.on=cb.checked};
+    var t=document.createElement('span');t.className='t';t.textContent=fmt(e.t);
+    var tag=document.createElement('span');tag.className='tag '+e.type;tag.textContent={kill:'킬',death:'데스',mark:'기타'}[e.type];
+    var sp=document.createElement('span');sp.className='sp';sp.textContent=e.src==='auto'?'자동':'수동';sp.style.color='#9aa0a6';
+    var bp=document.createElement('button');bp.textContent='▶ 보기';bp.onclick=function(){preview(e)};
+    var bs=document.createElement('button');bs.textContent='저장';bs.onclick=function(){exportRanges([rangeOf(e)],'VALO_'+e.type+'_'+fmt(e.t).replace(':','m')+'s')};
+    var bx=document.createElement('button');bx.textContent='삭제';bx.onclick=function(){events.splice(i,1);render()};
+    [cb,t,tag,sp,bp,bs,bx].forEach(function(n){d.appendChild(n)});
+    L.appendChild(d);
+  });
+}
+function rangeOf(e){
+  var pre=parseFloat($('pre').value)||8,post=parseFloat($('post').value)||3;
+  return {start:Math.max(0,e.t-pre),end:Math.min(v.duration||1e9,e.t+post)};
+}
+function preview(e){var r=rangeOf(e);v.currentTime=r.start;v.play();v.scrollIntoView({behavior:'smooth',block:'center'});
+  var f=function(){if(v.currentTime>=r.end){v.pause();v.removeEventListener('timeupdate',f)}};v.addEventListener('timeupdate',f)}
+
+/* ---------- 클립 저장 (재생하며 재녹화) ---------- */
+function mergeRanges(rs){
+  rs.sort(function(a,b){return a.start-b.start});
+  var out=[];
+  rs.forEach(function(r){
+    var l=out[out.length-1];
+    if(l&&r.start<=l.end+1){l.end=Math.max(l.end,r.end)}else{out.push({start:r.start,end:r.end})}
+  });
+  return out;
+}
+$('bAll').onclick=function(){
+  var rs=events.filter(function(e){return e.on}).map(rangeOf);
+  if(!rs.length){alert('체크된 장면이 없습니다.');return}
+  exportRanges(mergeRanges(rs),'VALO_highlight');
+};
+async function exportRanges(ranges,name){
+  if(busy)return;
+  if(!v.captureStream){alert('이 브라우저는 클립 저장을 지원하지 않습니다. Chrome 또는 Edge를 쓰세요.');return}
+  busy=true;
+  var mime=pickMime(),ext=mime.indexOf('mp4')>=0?'mp4':'webm';
+  var parts=[],mr=null,total=ranges.reduce(function(s,r){return s+(r.end-r.start)},0),doneSec=0;
+  try{
+    await seek(ranges[0].start);
+    v.muted=false;await v.play();
+    mr=new MediaRecorder(v.captureStream(),{mimeType:mime,videoBitsPerSecond:8000000});
+    mr.ondataavailable=function(e){if(e.data&&e.data.size)parts.push(e.data)};
+    var stopped=new Promise(function(r){mr.onstop=r});
+    mr.start(500);
+    for(var i=0;i<ranges.length;i++){
+      var r=ranges[i];
+      if(i>0){await seek(r.start);await v.play()}
+      await new Promise(function(res){
+        var f=function(){
+          $('xst').textContent='저장 중 '+Math.min(100,Math.round((doneSec+Math.max(0,v.currentTime-r.start))/total*100))+'%';
+          if(v.currentTime>=r.end||v.ended){v.removeEventListener('timeupdate',f);v.pause();res()}
+        };
+        v.addEventListener('timeupdate',f);f();
+      });
+      doneSec+=r.end-r.start;
+    }
+    mr.stop();await stopped;
+    dl(new Blob(parts,{type:mime.split(';')[0]}),name+'.'+ext);
+    $('xst').textContent='저장 완료';
+  }catch(err){
+    $('xst').textContent='실패: '+(err&&err.message||err);
+    try{if(mr&&mr.state!=='inactive')mr.stop()}catch(e2){}
+  }
+  busy=false;
+}
+})();
+</script>
+</body>
+</html>
