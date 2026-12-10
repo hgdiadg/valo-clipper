@@ -77,7 +77,7 @@ hr{border:0;border-top:1px solid var(--bd);margin:12px 0}
 </div>
 
 <div class="row">
- <select id="q"><option value="1920,1080,60,20000000" selected>추천: 1080p 60fps (렉 적음, 선명)</option><option value="1920,1080,30,12000000">1080p 30fps (더 가볍게)</option><option value="1280,720,30,6000000">720p 30fps (저사양 PC)</option><option value="1920,1080,60,35000000">1080p 60fps 고화질 35Mbps</option><option value="0,0,60,40000000">최고: 원본 해상도 60fps 40Mbps (PC 사양 필요)</option></select>
+ <select id="q"><option value="1920,1080,60,30000000" selected>추천: 1080p 60fps 30Mbps (선명, 렉 적음)</option><option value="1920,1080,30,12000000">1080p 30fps (더 가볍게)</option><option value="1280,720,30,6000000">720p 30fps (저사양 PC)</option><option value="2560,1440,60,45000000">1440p 60fps 45Mbps (사양 좋은 PC)</option><option value="0,0,60,40000000">최고: 원본 해상도 60fps 40Mbps (PC 사양 필요)</option></select>
  <button class="p" id="bRec">● 녹화 시작</button>
  <button id="bStop" disabled>■ 녹화 종료</button>
  <span id="st"></span>
@@ -207,7 +207,7 @@ async function recoverOrphans(){
 var AC=null,mixDest=null,sysGain=null,micGain=null,anSys=null,anMic=null,sysNode=null,micNode=null,micStream=null;
 function ensureAudio(){
   if(!AC){
-    var C=window.AudioContext||window.webkitAudioContext;AC=new C();
+    var C=window.AudioContext||window.webkitAudioContext;AC=new C({sampleRate:48000,latencyHint:'playback'});
     mixDest=AC.createMediaStreamDestination();
     sysGain=AC.createGain();micGain=AC.createGain();anSys=AC.createAnalyser();anMic=AC.createAnalyser();
     anSys.fftSize=anMic.fftSize=512;
@@ -253,7 +253,7 @@ async function startMic(){
   ensureAudio();
   try{
     var did=$('dMic').value;
-    micStream=await navigator.mediaDevices.getUserMedia({audio:{deviceId:did?{exact:did}:undefined,echoCancellation:false,noiseSuppression:$('cNs').checked,autoGainControl:false}});
+    micStream=await navigator.mediaDevices.getUserMedia({audio:{deviceId:did?{exact:did}:undefined,echoCancellation:true,noiseSuppression:$('cNs').checked,autoGainControl:false}});
     micNode=AC.createMediaStreamSource(micStream);micNode.connect(micGain);
     var devs=await navigator.mediaDevices.enumerateDevices(),sel=$('dMic'),cur=did;
     sel.textContent='';var o=document.createElement('option');o.value='';o.textContent='기본 마이크';sel.appendChild(o);
@@ -269,7 +269,7 @@ function stopMic(){
   if(micNode){try{micNode.disconnect()}catch(e){}micNode=null}
   if(micStream){micStream.getTracks().forEach(function(t){t.stop()});micStream=null}
 }
-$('cMic').addEventListener('change',function(){if(this.checked)startMic();else stopMic()});
+$('cMic').addEventListener('change',function(){if(this.checked){startMic();$('err').textContent='마이크를 켰습니다. 스피커로 소리를 들으면 마이크가 그 소리를 다시 주워 울림이 생깁니다. 이어폰/헤드셋을 쓰세요.'}else stopMic()});
 $('dMic').addEventListener('change',function(){if($('cMic').checked)startMic()});
 $('cNs').addEventListener('change',function(){if($('cMic').checked)startMic()});
 
@@ -284,7 +284,7 @@ async function addSource(){
   var pr=preset(),vc={displaySurface:'monitor',frameRate:{ideal:pr.fps}};
   if(pr.w){vc.width={ideal:pr.w};vc.height={ideal:pr.h}}
   var tries=[
-    {video:vc,audio:true,systemAudio:'include'},
+    {video:vc,audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false},systemAudio:'include'},
     {video:{frameRate:{ideal:pr.fps}},audio:true},
     {video:true,audio:false}
   ];
@@ -346,7 +346,8 @@ $('bRec').onclick=async function(){
     s.bytes=0;s.pend=[];s.mem=[];s.idx=0;s.done=false;
     s.rid='VALO_'+base+'_screen'+s.id;
     var ms=new MediaStream([s.vt].concat(mixDest.stream.getAudioTracks()));
-    var r=new MediaRecorder(ms,{mimeType:mime,videoBitsPerSecond:bps});
+    try{s.vt.contentHint='motion'}catch(e){}
+    var r=new MediaRecorder(ms,{mimeType:mime,videoBitsPerSecond:bps,audioBitsPerSecond:192000});
     s.rec=r;
     r.ondataavailable=function(e){
       if(!e.data||!e.data.size)return;
